@@ -19,39 +19,41 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function GradingScreen() {
+  // Récupération des paramètres de l'URL
   const { classId, subjectId } = useLocalSearchParams() as {
     classId: string;
     subjectId: string;
   };
+
   const { theme } = useTheme();
   const router = useRouter();
 
   const { classes, subjects, getStudentsByClass, grades, updateGrade } =
     useData();
 
-  // Data Loading
+  // Chargement des données relationnelles
   const currentClass = classes.find((c) => c.id === classId);
   const currentSubject = subjects.find((s) => s.id === subjectId);
   const students = getStudentsByClass(classId);
 
-  // Local State Buffer for Grades (To avoid context spamming)
-  // Format: { [studentId]: { ca: string, exam: string } }
+  // État local pour stocker les notes en cours de saisie (Buffer)
+  // Structure: { [studentId]: { ca: string, exam: string } }
   const [gradeBuffer, setGradeBuffer] = useState<
     Record<string, { ca: string; exam: string }>
   >({});
+
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  // Initialize buffer with existing grades
+  // Initialisation du buffer avec les notes existantes de la BDD
   useEffect(() => {
     const buffer: any = {};
     students.forEach((student) => {
-      // Find existing grade for this student/subject/term
       const existing = grades.find(
         (g) =>
           g.studentId === student.id &&
           g.subjectId === subjectId &&
-          g.term === "TERM_1" // Assuming Term 1 for now
+          g.term === "TERM_1"
       );
 
       buffer[student.id] = {
@@ -62,19 +64,58 @@ export default function GradingScreen() {
     setGradeBuffer(buffer);
   }, [students, grades, subjectId]);
 
-  // Input Handler
+  // --- FONCTIONNALITÉ : REMPLISSAGE MAGIQUE (SIMULATION) ---
+  const simulateGrading = () => {
+    if (students.length === 0) {
+      Alert.alert("Info", "Aucun étudiant dans cette classe.");
+      return;
+    }
+
+    Alert.alert(
+      "Simulation de Notation",
+      "Voulez-vous remplir automatiquement des notes réalistes pour tous les étudiants ?",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Remplir Auto",
+          onPress: () => {
+            const newBuffer: any = {};
+            students.forEach((student) => {
+              // Génère des notes aléatoires (biais vers la réussite entre 8 et 19)
+              const randomCA = (Math.random() * 11 + 8).toFixed(1);
+              const randomExam = (Math.random() * 11 + 8).toFixed(1);
+
+              // Plafond à 20
+              const finalCA = Math.min(parseFloat(randomCA), 20).toString();
+              const finalExam = Math.min(parseFloat(randomExam), 20).toString();
+
+              newBuffer[student.id] = {
+                ca: finalCA,
+                exam: finalExam,
+              };
+            });
+            setGradeBuffer(newBuffer);
+            setHasUnsavedChanges(true);
+          },
+        },
+      ]
+    );
+  };
+
+  // Gestionnaire de saisie (Input)
   const handleInputChange = (
     studentId: string,
     field: "ca" | "exam",
     value: string
   ) => {
-    // Validate Numeric
-    if (value !== "" && !/^\d*\.?\d*$/.test(value)) return;
+    // Validation : Chiffres et point uniquement
+    // Regex autorise: "1", "12", "12.", "12.5"
+    if (value !== "" && !/^\d*\.?\d{0,2}$/.test(value)) return;
 
-    // Validate Max Score (e.g., 20)
+    // Validation : Max 20
     const num = parseFloat(value);
     if (num > 20) {
-      // Could show toast here
+      // Optionnel : Feedback visuel ou vibration
       return;
     }
 
@@ -88,16 +129,16 @@ export default function GradingScreen() {
     setHasUnsavedChanges(true);
   };
 
-  // Save All Function
-  const handleSaveAll = async () => {
+  // Sauvegarde des notes
+  const handleSaveAll = async (showConfirm = true) => {
     setIsSaving(true);
     try {
       const promises = students.map((student) => {
         const entry = gradeBuffer[student.id];
-        // Only save if data exists
+        // On ne sauvegarde que si au moins une note est présente
         if (entry && (entry.ca !== "" || entry.exam !== "")) {
           return updateGrade({
-            id: `${student.id}_${subjectId}_TERM_1`, // Simple ID gen
+            id: `${student.id}_${subjectId}_TERM_1`, // ID Composite unique
             studentId: student.id,
             subjectId: subjectId,
             term: "TERM_1",
@@ -110,32 +151,65 @@ export default function GradingScreen() {
 
       await Promise.all(promises);
       setHasUnsavedChanges(false);
-      Alert.alert("Success", "All grades have been saved successfully.");
+
+      if (showConfirm) {
+        Alert.alert("Succès", "Toutes les notes ont été sauvegardées.");
+      }
+      return true;
     } catch (error) {
-      Alert.alert("Error", "Failed to save grades.");
+      Alert.alert("Erreur", "Échec de la sauvegarde des notes.");
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!currentClass || !currentSubject) return null;
+  // --- FONCTIONNALITÉ : PUBLIER LES RÉSULTATS ---
+  const handlePublish = async () => {
+    // D'abord on sauvegarde
+    const saved = await handleSaveAll(false);
 
-  // Stats
+    if (saved) {
+      Alert.alert(
+        "Bulletins Générés",
+        "Les notes ont été publiées. Les étudiants peuvent maintenant voir leur bulletin pour cette matière.",
+        [{ text: "OK", onPress: () => router.back() }]
+      );
+    }
+  };
+
+  // Vérifications de sécurité avant rendu
+  if (!currentClass || !currentSubject)
+    return (
+      <SafeAreaView
+        style={[
+          styles.container,
+          { justifyContent: "center", alignItems: "center" },
+        ]}
+      >
+        <Text>Données introuvables.</Text>
+      </SafeAreaView>
+    );
+
+  // Calcul du % de remplissage pour la barre de progression
   const filledCount = Object.values(gradeBuffer).filter(
     (g) => g?.ca !== "" && g?.exam !== ""
   ).length;
   const progress =
     students.length > 0 ? (filledCount / students.length) * 100 : 0;
 
+  // Rendu d'une ligne étudiant
   const renderStudentRow = ({ item, index }: { item: any; index: number }) => {
     const data = gradeBuffer[item.id] || { ca: "", exam: "" };
 
-    // Calculate Total (Simple Sum / 40 or Average / 20)
-    // Let's assume Average / 20
     const ca = parseFloat(data.ca) || 0;
     const exam = parseFloat(data.exam) || 0;
-    const total = (ca + exam) / 2; // Average
+
+    // Calcul de la moyenne en temps réel (CA + Exam) / 2
+    // Logique à adapter selon votre système scolaire (ex: 30% CA, 70% Exam)
+    const total = (ca + exam) / 2;
     const isPass = total >= 10;
+    const isIncomplete = data.ca === "" || data.exam === "";
 
     return (
       <View
@@ -144,12 +218,12 @@ export default function GradingScreen() {
           { backgroundColor: theme.card, borderColor: theme.border },
         ]}
       >
-        {/* Student Info */}
+        {/* Info Étudiant */}
         <View style={styles.studentInfo}>
           <Text style={[styles.rowNumber, { color: theme.subText }]}>
             {index + 1}.
           </Text>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text
               style={[styles.studentName, { color: theme.text }]}
               numberOfLines={1}
@@ -162,11 +236,11 @@ export default function GradingScreen() {
           </View>
         </View>
 
-        {/* Inputs */}
+        {/* Champs de Saisie */}
         <View style={styles.inputContainer}>
           <View style={styles.fieldWrapper}>
             <Text style={[styles.fieldLabel, { color: theme.subText }]}>
-              CA /20
+              CC /20
             </Text>
             <TextInput
               style={[
@@ -174,10 +248,11 @@ export default function GradingScreen() {
                 { color: theme.text, backgroundColor: theme.inputBg },
               ]}
               keyboardType="numeric"
-              maxLength={4}
+              returnKeyType="next"
+              maxLength={5} // Permet "15.5"
               value={data.ca}
               onChangeText={(text) => handleInputChange(item.id, "ca", text)}
-              placeholder="--"
+              placeholder="-"
               placeholderTextColor={theme.subText}
             />
           </View>
@@ -192,24 +267,26 @@ export default function GradingScreen() {
                 { color: theme.text, backgroundColor: theme.inputBg },
               ]}
               keyboardType="numeric"
-              maxLength={4}
+              maxLength={5}
               value={data.exam}
               onChangeText={(text) => handleInputChange(item.id, "exam", text)}
-              placeholder="--"
+              placeholder="-"
               placeholderTextColor={theme.subText}
             />
           </View>
 
-          {/* Result Preview */}
+          {/* Badge Moyenne */}
           <View style={styles.resultWrapper}>
             <Text style={[styles.fieldLabel, { color: theme.subText }]}>
-              AVG
+              MOY
             </Text>
             <View
               style={[
                 styles.scoreBadge,
                 {
-                  backgroundColor: isPass
+                  backgroundColor: isIncomplete
+                    ? theme.inputBg
+                    : isPass
                     ? theme.success + "20"
                     : theme.error + "20",
                 },
@@ -218,10 +295,16 @@ export default function GradingScreen() {
               <Text
                 style={[
                   styles.scoreText,
-                  { color: isPass ? theme.success : theme.error },
+                  {
+                    color: isIncomplete
+                      ? theme.subText
+                      : isPass
+                      ? theme.success
+                      : theme.error,
+                  },
                 ]}
               >
-                {data.ca === "" && data.exam === "" ? "-" : total.toFixed(1)}
+                {isIncomplete ? "-" : total.toFixed(1)}
               </Text>
             </View>
           </View>
@@ -235,31 +318,49 @@ export default function GradingScreen() {
       style={[styles.container, { backgroundColor: theme.background }]}
       edges={["bottom"]}
     >
-      {/* Navbar Customization */}
+      {/* Configuration Header */}
       <Stack.Screen
         options={{
-          title: "Grading",
-          headerBackTitle: "Schedule",
+          title: "Saisie des notes",
+          headerBackTitle: "Retour",
           headerRight: () => (
-            <TouchableOpacity onPress={handleSaveAll} disabled={isSaving}>
-              {isSaving ? (
-                <ActivityIndicator color={theme.primary} />
-              ) : (
-                <Text
-                  style={{
-                    color: hasUnsavedChanges ? theme.primary : theme.subText,
-                    fontWeight: "bold",
-                  }}
-                >
-                  Save
-                </Text>
-              )}
-            </TouchableOpacity>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+            >
+              {/* Bouton Simulation */}
+              <TouchableOpacity
+                onPress={simulateGrading}
+                disabled={isSaving}
+                style={styles.iconBtn}
+              >
+                <Ionicons name="flash" size={20} color={theme.secondary} />
+              </TouchableOpacity>
+
+              {/* Bouton Sauvegarde */}
+              <TouchableOpacity
+                onPress={() => handleSaveAll(true)}
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <ActivityIndicator size="small" color={theme.primary} />
+                ) : (
+                  <Text
+                    style={{
+                      color: hasUnsavedChanges ? theme.primary : theme.subText,
+                      fontWeight: "bold",
+                      fontSize: 16,
+                    }}
+                  >
+                    Sauver
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
           ),
         }}
       />
 
-      {/* Header Info */}
+      {/* Résumé du Cours */}
       <View style={[styles.header, { backgroundColor: theme.card }]}>
         <View>
           <Text style={[styles.subjectTitle, { color: theme.text }]}>
@@ -274,15 +375,15 @@ export default function GradingScreen() {
             {Math.round(progress)}%
           </Text>
           <Text style={[styles.progressLabel, { color: theme.subText }]}>
-            Graded
+            Complété
           </Text>
         </View>
       </View>
 
-      {/* Main Form List */}
+      {/* Liste des Étudiants */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={100}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}
         style={{ flex: 1 }}
       >
         <FlatList
@@ -290,22 +391,39 @@ export default function GradingScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderStudentRow}
           contentContainerStyle={styles.list}
+          // Header de liste pour éviter que le premier item soit collé
+          ListHeaderComponent={<View style={{ height: 10 }} />}
+          // Footer avec le bouton Publier
           ListFooterComponent={
             <View style={styles.footer}>
               <TouchableOpacity
-                style={[styles.publishBtn, { backgroundColor: theme.primary }]}
+                style={[
+                  styles.publishBtn,
+                  {
+                    backgroundColor: theme.primary,
+                    opacity: hasUnsavedChanges ? 0.5 : 1,
+                  },
+                ]}
+                onPress={handlePublish}
+                disabled={hasUnsavedChanges || isSaving}
               >
                 <Ionicons name="cloud-upload-outline" size={20} color="#FFF" />
-                <Text style={styles.publishText}>Publish Results</Text>
+                <Text style={styles.publishText}>
+                  {hasUnsavedChanges
+                    ? "Sauvegardez avant de publier"
+                    : "Générer & Publier"}
+                </Text>
               </TouchableOpacity>
               <Text
                 style={{
                   color: theme.subText,
                   marginTop: 10,
                   textAlign: "center",
+                  fontSize: 12,
                 }}
               >
-                Publishing will make results visible to students.
+                La publication rendra les notes visibles sur le bulletin des
+                étudiants.
               </Text>
             </View>
           }
@@ -317,6 +435,7 @@ export default function GradingScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+
   header: {
     padding: SPACING.m,
     flexDirection: "row",
@@ -331,30 +450,37 @@ const styles = StyleSheet.create({
   progressText: { fontSize: SIZES.h2, fontWeight: "bold" },
   progressLabel: { fontSize: 10, textTransform: "uppercase" },
 
-  list: { padding: SPACING.m },
+  iconBtn: { padding: 4 },
+
+  list: { paddingHorizontal: SPACING.m },
 
   row: {
     padding: SPACING.m,
     borderRadius: SIZES.radius,
     marginBottom: SPACING.m,
     borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   rowNumber: { width: 25, fontSize: 14, fontWeight: "600" },
   studentInfo: {
+    flex: 1, // Prend la place restante à gauche
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: SPACING.m,
+    marginRight: 10,
   },
   studentName: { fontSize: SIZES.body, fontWeight: "700" },
   matricule: { fontSize: SIZES.small, marginTop: 2 },
 
   inputContainer: {
     flexDirection: "row",
-    gap: SPACING.m,
-    alignItems: "flex-end",
+    gap: 8,
+    alignItems: "center",
   },
-  fieldWrapper: { flex: 1 },
-  resultWrapper: { width: 60, alignItems: "center" },
+  fieldWrapper: { width: 60 },
+  resultWrapper: { width: 50, alignItems: "center" },
+
   fieldLabel: {
     fontSize: 10,
     fontWeight: "bold",
@@ -362,7 +488,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   input: {
-    height: 45,
+    height: 40,
     borderRadius: 8,
     textAlign: "center",
     fontSize: 16,
@@ -370,7 +496,7 @@ const styles = StyleSheet.create({
   },
   scoreBadge: {
     width: 50,
-    height: 45,
+    height: 40,
     borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
@@ -381,17 +507,20 @@ const styles = StyleSheet.create({
   },
   footer: {
     marginTop: SPACING.l,
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.xl * 2, // Espace extra pour le scroll
     alignItems: "center",
   },
   publishBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 50,
     gap: 8,
     elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 2 },
   },
   publishText: { color: "#FFF", fontWeight: "bold" },
 });

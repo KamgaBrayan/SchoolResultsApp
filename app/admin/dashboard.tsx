@@ -68,7 +68,6 @@ export default function AdminDashboard() {
   const router = useRouter();
 
   // Calculated Stats
-  // Calculated Stats (Now with Real Data Logic)
   const totalClasses = classes.length;
   const totalStudents = students.length;
   const totalSubjects = subjects.length;
@@ -76,7 +75,6 @@ export default function AdminDashboard() {
   const realPassRate = useMemo(() => {
     if (grades.length === 0) return 0;
 
-    // Simple logic: Average of (CA + Exam)/2 >= 10 is a pass
     const passingGrades = grades.filter((g) => {
       const avg = (g.caScore + g.examScore) / 2;
       return avg >= 10;
@@ -132,7 +130,8 @@ export default function AdminDashboard() {
               icon="school"
               gradientColors={["#6366F1", "#8B5CF6"]}
               theme={theme}
-              onPress={() => {}}
+              // FIX: Absolute Path
+              onPress={() => router.push("/admin/classes")}
             />
             <StatCard
               title="Students"
@@ -140,7 +139,8 @@ export default function AdminDashboard() {
               icon="people"
               gradientColors={["#EC4899", "#F43F5E"]}
               theme={theme}
-              onPress={() => {}}
+              // FIX: Go to classes to manage students
+              onPress={() => router.push("/admin/classes")}
             />
             <StatCard
               title="Subjects"
@@ -148,7 +148,8 @@ export default function AdminDashboard() {
               icon="book"
               gradientColors={["#10B981", "#14B8A6"]}
               theme={theme}
-              onPress={() => {}}
+              // FIX: Go to classes to manage subjects
+              onPress={() => router.push("/admin/classes")}
             />
             <StatCard
               title="Pass Rate"
@@ -171,19 +172,22 @@ export default function AdminDashboard() {
               icon="add-circle"
               label="Add Class"
               color="#6366F1"
-              onPress={() => router.push("./admin/classes")}
+              // FIX: Absolute Path
+              onPress={() => router.push("/admin/classes")}
             />
             <ActionCard
               icon="person-add"
               label="Add Student"
               color="#EC4899"
-              onPress={() => router.push("./admin/classes")}
+              // FIX: Absolute Path
+              onPress={() => router.push("/admin/classes")}
             />
             <ActionCard
               icon="book"
               label="Add Subject"
               color="#10B981"
-              onPress={() => {}}
+              // FIX: Absolute Path
+              onPress={() => router.push("/admin/classes")}
             />
             <ActionCard
               icon="megaphone"

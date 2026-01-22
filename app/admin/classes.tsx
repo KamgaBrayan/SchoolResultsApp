@@ -104,7 +104,8 @@ export default function ClassesScreen() {
     return (
       <TouchableOpacity
         style={styles.cardWrapper}
-        onPress={() => router.push(`/admin/class/${item.id}`)} // FIX: Chemin absolu
+        // FIX: Absolute path to avoid nesting errors
+        onPress={() => router.push(`/admin/class/${item.id}`)}
         activeOpacity={0.8}
       >
         <LinearGradient
@@ -539,7 +540,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
-  // FAB
+  // FAB - FIX: ADD ZINDEX
   fab: {
     position: "absolute",
     bottom: SPACING.xl,
@@ -551,6 +552,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 8,
+    zIndex: 100, // Important for clickability over lists
   },
   fabGradient: {
     flexDirection: "row",

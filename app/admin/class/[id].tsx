@@ -21,14 +21,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// Avatar Component with Gradient
+// ... [GARDER LES COMPOSANTS Avatar et SubjectIcon] ...
 const Avatar = ({ name, color }: { name: string; color: string }) => (
   <LinearGradient colors={[color, color + "CC"]} style={styles.avatar}>
     <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
   </LinearGradient>
 );
 
-// Subject Icon Component
 const SubjectIcon = ({
   coefficient,
   color,
@@ -91,7 +90,7 @@ export default function ClassDetails() {
     );
   }
 
-  // --- Handlers ---
+  // --- Handlers (garder comme avant) ---
   const handleAddStudent = async () => {
     if (!studentName || !matricule) {
       Alert.alert("Error", "Please fill in all fields");
@@ -173,7 +172,6 @@ export default function ClassDetails() {
     });
   };
 
-  // Avatar colors
   const avatarColors = [
     "#6366F1",
     "#EC4899",
@@ -420,7 +418,7 @@ export default function ClassDetails() {
         )}
       </View>
 
-      {/* Enhanced FAB */}
+      {/* Enhanced FAB - FIX ZINDEX HERE */}
       <TouchableOpacity
         style={styles.fab}
         onPress={() =>
@@ -441,7 +439,7 @@ export default function ClassDetails() {
         </LinearGradient>
       </TouchableOpacity>
 
-      {/* Student Modal */}
+      {/* Student Modal (Code similaire...) */}
       <Modal
         visible={isStudentModalOpen}
         transparent
@@ -854,7 +852,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
-  // FAB
+  // FAB - FIX: ADD ZINDEX
   fab: {
     position: "absolute",
     bottom: SPACING.xl,
@@ -866,6 +864,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 8,
+    zIndex: 100, // IMPORTANT FIX
   },
   fabGradient: {
     flexDirection: "row",
@@ -885,6 +884,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "flex-end",
+    paddingBottom: SPACING.xl * 2,
   },
   modalKeyboard: {
     justifyContent: "flex-end",
@@ -894,6 +894,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     padding: SPACING.xl,
     paddingBottom: SPACING.xl * 2,
+    maxHeight: "80%",
   },
   modalHeader: {
     flexDirection: "row",
